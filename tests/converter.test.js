@@ -125,6 +125,15 @@ test('emits every Bloxd API v5 hook with strict guards around vertex hooks', () 
   assert.ok(wgsl.includes('bloxdDefaultVertex(vertex)'));
 });
 
+test('maps Minecraft shadow references to Bloxd native sun/moon shadow sampling', () => {
+  const api = loadConverter();
+  const report = api.analyze('void main(){ float shadowMap = 1.0; }');
+  assert.equal(report.features.shadows, true);
+  const wgsl = api.generateWGSL('', report);
+  assert.ok(wgsl.includes('let shadowFactor = bloxdShadow();'));
+  assert.ok(wgsl.includes('mix(vec3f(0.58, 0.62, 0.72), vec3f(1.0), shadowFactor)'));
+});
+
 test('detects water/cloud effects and emits Bloxd native recipes', () => {
   const api = loadConverter();
   const report = api.analyze('void main(){ /* water waves and clouds */ }');
