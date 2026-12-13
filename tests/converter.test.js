@@ -56,6 +56,7 @@ test('builds the Bloxd v5 ZIP root manifest and validates documented size limits
   const app = fs.readFileSync(require.resolve('../app.js'), 'utf8');
   assert.ok(app.includes("zip.file('pack.json'"));
   assert.ok(app.includes("zip.file('pack.wgsl'"));
+  assert.ok(app.includes("zip.file('source-audit.json'"));
 });
 
 test('translates a literal RGB multiplier into Bloxd surface hooks', () => {
