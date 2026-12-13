@@ -160,7 +160,9 @@ test('detects water/cloud effects and emits Bloxd native recipes', () => {
   assert.ok(wgsl.includes('mix(dayCloud, nightCloud, nightAmount * 0.88)'));
   assert.ok(wgsl.includes('bloxdOpaqueBehind()'));
   assert.ok(wgsl.includes('bloxdSky(reflect(-viewDir, waveN))'));
-  assert.ok(wgsl.includes('let ripple = sin(bloxdSeconds()'));
+  assert.ok(wgsl.includes('let waveA = sin(waterWorld.x * 0.13'));
+  assert.ok(wgsl.includes('let waveB = sin(waterWorld.x * -0.06'));
+  assert.ok(wgsl.includes('ripple * 0.18'));
   assert.ok(wgsl.includes('let depthTint = mix('));
   assert.ok(wgsl.includes('let foam = shore * foamPattern'));
   assert.ok(wgsl.includes('waterAlpha = max(waterAlpha, surface.alpha)'));
