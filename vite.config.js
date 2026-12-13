@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         main: resolve(rootDir, 'index.html'),
         browse: resolve(rootDir, 'browse/index.html'),
+        updates: resolve(rootDir, 'updates/index.html'),
       },
     },
   },

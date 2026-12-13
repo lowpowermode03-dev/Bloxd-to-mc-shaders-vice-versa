@@ -42,6 +42,14 @@ test('does not combine color operations from separate Minecraft render-pass file
   assert.deepEqual(Array.from(api.detectPackEffects('#include "/program/final.glsl"', [])), []);
 });
 
+test('ships a simple /updates changelog route with correct asset paths', () => {
+  const html = fs.readFileSync(require.resolve('../updates/index.html'), 'utf8');
+  assert.ok(html.includes('<h1>Updates</h1>'));
+  assert.ok(html.includes('href="/style.css"'));
+  assert.ok(html.includes('datetime="2026-12-13"'));
+  assert.ok(fs.readFileSync(require.resolve('../vercel.json'), 'utf8').includes('"/updates"'));
+});
+
 test('ships a /browse Modrinth route with root asset paths', () => {
   const html = fs.readFileSync(require.resolve('../browse/index.html'), 'utf8');
   assert.ok(html.includes('id=\"modrinthCatalog\"'));

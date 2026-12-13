@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f2">
+  <title>Updates — ShaderBridge</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="updates-page">
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">S</span><span>shader<span class="brand-light">bridge</span></span></a>
+      <nav class="updates-nav" aria-label="Main navigation">
+        <a href="/">Converter</a>
+        <a href="/browse/">Browse packs</a>
+        <a href="/updates/" aria-current="page">Updates</a>
+      </nav>
+    </header>
+    <main class="updates-main">
+      <p class="updates-kicker">CHANGELOG</p>
+      <h1>Updates</h1>
+      <p class="updates-intro">A short record of what’s changed. This converter is still a work in progress.</p>
+
+      <section class="update-entry" aria-labelledby="update-dec-13">
+        <time datetime="2026-12-13">13 December 2026</time>
+        <div>
+          <h2 id="update-dec-13">Shader conversion improvements</h2>
+          <ul>
+            <li>Fragment stages that can be safely adapted now map separately to terrain, liquid, and model hooks.</li>
+            <li>Added Bloxd’s native sun and moon shadow input when shadow behavior is detected.</li>
+            <li>Fixed a cross-pass bug that applied unrelated Minecraft color operations to every material.</li>
+            <li>The WGSL download now includes a per-file audit and reports failed stages and unresolved includes.</li>
+          </ul>
+          <p class="update-note">Complex Minecraft resources and screen-space passes may still need manual work. Generic WGSL output is not automatically a ready-to-use Bloxd pack.</p>
+        </div>
+      </section>
+
+      <section class="update-entry" aria-labelledby="update-tools">
+        <time datetime="2026-12-13">13 December 2026</time>
+        <div>
+          <h2 id="update-tools">Pack browsing and attribution</h2>
+          <ul>
+            <li>Added Modrinth pack search and ZIP import.</li>
+            <li>Exports include a Bloxd API v5 <code>pack.json</code>.</li>
+            <li>Creator names from Modrinth imports are carried into the exported manifest when available.</li>
+          </ul>
+        </div>
+      </section>
+
+      <p class="updates-back"><a href="/">← Back to converter</a></p>
+    </main>
+    <footer><span>SHADERBRIDGE <span class="muted">· A local-first converter</span></span><span>Bloxd shader API v5 · WebGPU required</span></footer>
+  </div>
+</body>
+</html>
