@@ -9,8 +9,10 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@shaderfrog/glsl-parser": "^7.0.1",
     "glsl-to-wgsl": "^0.2.0",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "wgsl_reflect": "^1.6.0"
   },
   "devDependencies": {
     "vite": "^6.4.6"

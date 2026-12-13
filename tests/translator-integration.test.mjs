@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile } from 'glsl-to-wgsl';
+import { validateBloxdWGSL } from '../core/conversion/bloxd-to-minecraft.mjs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import fs from 'node:fs';
@@ -52,6 +53,13 @@ test('converts standard fragment input through the application pipeline', async 
   assert.equal(result.total, 1);
   assert.match(result.results[0].code, /@fragment/);
   assert.equal(result.results[0].hook, null);
+});
+
+test('generated Bloxd hook pack passes structural and documented signature checks', () => {
+  const generated = context.window.ShaderBridge.generateWGSL('', { effects: [], out: [], features: {} });
+  const validation = validateBloxdWGSL(generated);
+  assert.equal(validation.structuralValid, true, validation.issues.map(item => item.message).join('; '));
+  assert.equal(validation.apiCompatible, true, validation.issues.map(item => item.message).join('; '));
 });
 
 test('records vertex stages as unsupported instead of pretending they were converted', async () => {
