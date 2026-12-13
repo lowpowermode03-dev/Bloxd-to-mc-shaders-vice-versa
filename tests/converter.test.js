@@ -156,6 +156,8 @@ test('detects water/cloud effects and emits Bloxd native recipes', () => {
   assert.ok(wgsl.includes('const packCloudScale = 16.0'));
   assert.ok(wgsl.includes('const packCloudCells = 8.0'));
   assert.ok(wgsl.includes('const packCloudThreshold = 0.68'));
+  assert.ok(wgsl.includes('clamp(sky.moonOpacity, 0.0, 1.0)'));
+  assert.ok(wgsl.includes('mix(dayCloud, nightCloud, nightAmount * 0.88)'));
   assert.ok(wgsl.includes('bloxdOpaqueBehind()'));
   assert.ok(wgsl.includes('bloxdSky(reflect(-viewDir, waveN))'));
   assert.ok(wgsl.includes('let ripple = sin(bloxdSeconds()'));
