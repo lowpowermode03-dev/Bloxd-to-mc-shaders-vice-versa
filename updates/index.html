@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f5f2">
   <title>Updates — ShaderBridge</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body class="updates-page">
   <div class="app-shell">
@@ -33,7 +33,7 @@
             <li>Cloud color now shifts toward blue-gray when the game’s sky reports night-time moon opacity.</li>
             <li>Fixed a cross-pass bug that applied unrelated Minecraft color operations to every material.</li>
             <li>Water hooks now use two broad animated wave patterns for visible surface ripples, plus depth-based color, shoreline foam, depth-driven alpha, and sky reflections.</li>
-            <li>Imported packs no longer receive the same generic water preset when their water pass cannot be adapted; the report now says so. Fog references use Bloxd’s environment fog through the default light hook.</li>
+            <li>Imported packs no longer receive generic water or cloud presets when those passes cannot be adapted; the report now says so. Fog references use Bloxd’s environment fog through the default light hook.</li>
             <li>The WGSL download now includes a per-file audit and reports failed stages and unresolved includes.</li>
           </ul>
           <p class="update-note">Complex Minecraft resources and screen-space passes may still need manual work. Generic WGSL output is not automatically a ready-to-use Bloxd pack.</p>
