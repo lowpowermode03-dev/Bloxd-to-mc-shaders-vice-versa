@@ -159,6 +159,9 @@ test('detects water/cloud effects and emits Bloxd native recipes', () => {
   assert.ok(wgsl.includes('bloxdOpaqueBehind()'));
   assert.ok(wgsl.includes('bloxdSky(reflect(-viewDir, waveN))'));
   assert.ok(wgsl.includes('let ripple = sin(bloxdSeconds()'));
+  assert.ok(wgsl.includes('let depthTint = mix('));
+  assert.ok(wgsl.includes('let foam = shore * foamPattern'));
+  assert.ok(wgsl.includes('waterAlpha = max(waterAlpha, surface.alpha)'));
 });
 
 test('maps constant GLSL vec4 output into a Bloxd surface assignment', () => {
