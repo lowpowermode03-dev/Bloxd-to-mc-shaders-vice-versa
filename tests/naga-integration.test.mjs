@@ -22,8 +22,16 @@ const context = {
   fetch: async () => ({ ok: true, json: async () => ({ hits: [], total: 0 }) }),
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../app.js'), 'utf8'), context);
-const { normalizeGlslForNaga, adaptNagaFragmentToSurface, generateWGSL } = context.window.ShaderBridge;
+const { normalizeGlslForNaga, adaptNagaFragmentToSurface, generateWGSL, classifyMinecraftPass } = context.window.ShaderBridge;
 await init();
+
+test('maps common Minecraft material passes to Bloxd hooks and rejects framebuffer passes', () => {
+  assert.equal(classifyMinecraftPass('shaders/gbuffers_terrain.fsh').target, 'terrain');
+  assert.equal(classifyMinecraftPass('shaders/gbuffers_water.fsh').target, 'liquid');
+  assert.equal(classifyMinecraftPass('shaders/gbuffers_entities.fsh').target, 'model');
+  assert.equal(classifyMinecraftPass('shaders/composite.fsh').kind, 'screen-space');
+  assert.equal(classifyMinecraftPass('unknown.fsh').target, null);
+});
 
 test('normalizes and converts a legacy GLSL fragment stage to WGSL', () => {
   const glsl = '#version 120\nvoid main(){ gl_FragColor = vec4(1.0, 0.5, 0.2, 1.0); }';
