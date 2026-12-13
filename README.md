@@ -10,7 +10,7 @@ This is intentionally a narrow translator, not a general GLSL-to-WGSL compiler. 
 
 ## Run locally
 
-Install dependencies with `npm install`, then run `npm run dev`. The Vite build serves `/` and `/browse/`. You can paste source, load an individual GLSL file, or import a Minecraft shader-pack ZIP (up to 32 MB; up to 8 MB of GLSL source is analyzed locally). Complementary ZIPs are recognized and their GLSL stages are scanned, but a full Complementary-to-Bloxd port is not supported: its multi-pass renderer and shader-specific engine bindings have no direct Bloxd hook equivalents. The report blocks export when it finds behavior this translator cannot account for.
+Install dependencies with `npm install`, then run `npm run dev`. The Vite build serves `/` and `/browse/`. You can paste source, load an individual GLSL file, or import a Minecraft shader-pack ZIP (up to 32 MB; up to 8 MB of GLSL source is analyzed locally). Iris shader-pack ZIPs are multi-pass: GLSL stages are scanned and processed separately, never merged as if they were a single shader. A full Iris-pack-to-Bloxd port is not supported because pass order, framebuffer inputs, and Iris-specific engine bindings do not map directly to Bloxd hooks. The report blocks export when it finds behavior this translator cannot account for.
 
 ```sh
 npm install
