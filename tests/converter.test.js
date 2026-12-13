@@ -24,6 +24,15 @@ function loadConverter(webgpu = true) {
   return context.window.ShaderBridge;
 }
 
+test('classifies common Minecraft shader features against documented Bloxd equivalents', () => {
+  const api = loadConverter();
+  const features = api.classifyShaderFeatures('uniform sampler2D shadowMap; vec4 c = texture2D(shadowMap, uv); float fog = fogDensity; gl_FragCoord.x;');
+  assert.ok(features.some(item => item.id === 'textures' && item.status === 'needs-resource-map'));
+  assert.ok(features.some(item => item.id === 'shadows' && item.status === 'bloxd-native'));
+  assert.ok(features.some(item => item.id === 'fog' && item.status === 'bloxd-default'));
+  assert.ok(features.some(item => item.id === 'post-processing' && item.status === 'no-direct-equivalent'));
+});
+
 test('does not combine color operations from separate Minecraft render-pass files', () => {
   const api = loadConverter();
   const finalPass = 'void main(){ color *= vec3(0.0, 1.0, 0.0); }';
