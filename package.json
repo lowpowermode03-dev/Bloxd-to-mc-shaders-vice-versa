@@ -9,7 +9,10 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
     "@shaderfrog/glsl-parser": "^7.0.1",
+    "codemirror": "^6.0.2",
     "glsl-to-wgsl": "^0.2.0",
     "jszip": "^3.10.2",
     "wgsl_reflect": "^1.6.0"

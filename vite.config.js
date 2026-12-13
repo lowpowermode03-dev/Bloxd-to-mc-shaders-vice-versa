@@ -16,6 +16,14 @@ export default defineConfig({
         browse: resolve(rootDir, 'browse/index.html'),
         updates: resolve(rootDir, 'updates/index.html'),
       },
+      output: {
+        manualChunks(id) {
+          if (!id.includes('/node_modules/')) return;
+          if (id.includes('/node_modules/codemirror/') || id.includes('/node_modules/@codemirror/') || id.includes('/node_modules/@lezer/')) return 'editor-vendor';
+          if (id.includes('/node_modules/wgsl_reflect/')) return 'wgsl-reflect';
+          if (id.includes('/node_modules/glsl-to-wgsl/') || id.includes('/node_modules/@shaderfrog/')) return 'shader-parser';
+        },
+      },
     },
   },
 });
