@@ -156,6 +156,9 @@ test('detects water/cloud effects and emits Bloxd native recipes', () => {
   assert.ok(wgsl.includes('const packCloudScale = 16.0'));
   assert.ok(wgsl.includes('const packCloudCells = 8.0'));
   assert.ok(wgsl.includes('const packCloudThreshold = 0.68'));
+  assert.ok(wgsl.includes('bloxdOpaqueBehind()'));
+  assert.ok(wgsl.includes('bloxdSky(reflect(-viewDir, waveN))'));
+  assert.ok(wgsl.includes('let ripple = sin(bloxdSeconds()'));
 });
 
 test('maps constant GLSL vec4 output into a Bloxd surface assignment', () => {
