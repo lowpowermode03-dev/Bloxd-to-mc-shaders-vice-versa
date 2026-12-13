@@ -133,6 +133,18 @@ test('emits every Bloxd API v5 hook with strict guards around vertex hooks', () 
   assert.ok(wgsl.includes('bloxdDefaultVertex(vertex)'));
 });
 
+test('maps fog through Bloxd environment fog and does not globally fake imported water passes', () => {
+  const api = loadConverter();
+  const fog = api.analyze('uniform float fogDensity; void main(){}');
+  assert.equal(fog.features.fog, true);
+  assert.ok(fog.out.some(item => item.title === 'Fog uses Bloxd environment fog'));
+  assert.ok(api.generateWGSL('', fog).includes('bloxdDefaultLight(surface, light)'));
+  const importedWater = api.generateWGSL('', { effects: [], out: [], features: { water: true }, importedPack: true });
+  assert.ok(!importedWater.includes('pack_waterWaveNormal'));
+  assert.ok(!importedWater.includes('bloxdOpaqueBehind()'));
+  assert.ok(importedWater.includes('fn bloxdLiquidLight'));
+});
+
 test('maps Minecraft shadow references to Bloxd native sun/moon shadow sampling', () => {
   const api = loadConverter();
   const report = api.analyze('void main(){ float shadowMap = 1.0; }');
