@@ -24,6 +24,15 @@ function loadConverter(webgpu = true) {
   return context.window.ShaderBridge;
 }
 
+test('does not combine color operations from separate Minecraft render-pass files', () => {
+  const api = loadConverter();
+  const finalPass = 'void main(){ color *= vec3(0.0, 1.0, 0.0); }';
+  const sourceFiles = [{ name: 'world-1/composite.fsh' }, { name: 'world-1/gbuffers_terrain.fsh' }];
+  assert.deepEqual(Array.from(api.detectPackEffects(finalPass, sourceFiles)), []);
+  assert.equal(api.detectPackEffects(finalPass, []).length, 1);
+  assert.deepEqual(Array.from(api.detectPackEffects('#include "/program/final.glsl"', [])), []);
+});
+
 test('ships a /browse Modrinth route with root asset paths', () => {
   const html = fs.readFileSync(require.resolve('../browse/index.html'), 'utf8');
   assert.ok(html.includes('id=\"modrinthCatalog\"'));
