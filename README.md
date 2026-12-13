@@ -21,4 +21,4 @@ Then open the Vite URL. Naga WASM and JSZip are bundled locally; GLSL source is 
 
 ## Output
 
-The ZIP contains a root `pack.json` with `apiVersion: 5` and `pack.wgsl`. Engine declarations are prepended when Bloxd loads the pack. For hook signatures, pack limits, WebGPU requirements, and validation steps, see the [Bloxd shader-pack docs](https://github.com/lowpowermode03-dev/Bloxd.io-How-To-Make-Shader-Packs).
+The exported ZIP includes a generated root `pack.json` with `apiVersion: 5` and `pack.wgsl`; the input Minecraft shader pack does not need to contain a Bloxd manifest. When imported from Modrinth, the listed creator is carried into the output manifest as the author and ShaderBridge is credited for the conversion. For uploaded/pasted sources without trustworthy creator metadata, attribution is marked as unavailable rather than guessed; add the original creator before redistribution. Engine declarations are prepended when Bloxd loads the pack. For hook signatures, pack limits, WebGPU requirements, and validation steps, see the [Bloxd shader-pack docs](https://github.com/lowpowermode03-dev/Bloxd.io-How-To-Make-Shader-Packs).
