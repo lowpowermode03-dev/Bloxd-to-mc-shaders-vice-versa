@@ -3,6 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
     "test": "node --test"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "naga-wasm": "^31.1.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
   }
 }
