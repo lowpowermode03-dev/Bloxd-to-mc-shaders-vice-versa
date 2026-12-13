@@ -28,7 +28,7 @@ test('ships a /browse Modrinth route with root asset paths', () => {
   const html = fs.readFileSync(require.resolve('../browse/index.html'), 'utf8');
   assert.ok(html.includes('id=\"modrinthCatalog\"'));
   assert.ok(html.includes('href=\"/style.css\"'));
-  assert.ok(html.includes('src=\"/app.js\"'));
+  assert.ok(html.includes('src=\"/main.js\"'));
   assert.ok(fs.readFileSync(require.resolve('../vercel.json'), 'utf8').includes('\"/browse\"'));
 });
 
