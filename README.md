@@ -1,24 +1,39 @@
-# ShaderBridge — Minecraft to Bloxd
+# ShaderBridge — Minecraft ↔ Bloxd
 
-A browser-based, local-first partial converter for Minecraft GLSL source to a Bloxd.io shader pack (WGSL, API v5).
+A browser-based, local-first shader conversion workbench for Minecraft GLSL and Bloxd API v5 WGSL packs.
 
-## What it translates
+## Conversion paths
 
-The app uses the pure-JavaScript `glsl-to-wgsl` parser/emitter for fragment shaders, including normalized legacy GLSL fragments and Shadertoy-style `mainImage` passes. It has no Naga dependency. The emitter does not handle vertex or compute stages; these are reported with per-file reasons rather than fabricated as fragment output. Common includes are expanded before conversion. The app also generates Bloxd API v5 hooks and maps recognized constant color transforms (assignment/add/multiply, gamma, grayscale, saturation, contrast, inversion), shadows, fog, and native sky/liquid approximations. Generic WGSL is offered separately and is not claimed to be a Bloxd hook. Iris pass order, framebuffer inputs, engine uniforms, arbitrary texture bindings, bloom, vertex deformation, discard, and other pipeline behavior are not automatically preserved; unsupported stages/effects are reported for review.
+- **Minecraft → Bloxd:** import GLSL source or a Minecraft shader ZIP. Each file is kept separate. A structured GLSL parser builds an inventory of stages, passes, uniforms, samplers, inputs, outputs, operations, and source locations. The pure-JavaScript `glsl-to-wgsl` emitter converts accepted fragment `main()` and Shadertoy `mainImage()` passes to generic WGSL. This output is not automatically a Bloxd hook. The Bloxd pack generator separately maps recognized operations and documented native approximations into v5 hooks.
+- **Bloxd → Minecraft:** import a Bloxd pack ZIP containing root `pack.json` and `pack.wgsl`, or an individual WGSL file. WGSL reflection inventories hooks/resources and checks known hook signatures. A deliberately small inverse subset emits Minecraft fragment GLSL for literal RGB operations on the terrain/liquid/model surface hooks. Other source is preserved in the exported archive and reported as unsupported rather than silently discarded.
 
-This is intentionally a narrow translator, not a general GLSL-to-WGSL compiler. Minecraft shaders can depend on engine-specific render passes, uniforms, texture bindings, and framebuffer behavior that Bloxd does not expose through its hooks. A universal feature-preserving conversion is therefore not possible from source code alone. The converter attempts a best-effort pack even when it finds unsupported or unrecognized behavior, and adds TODO notes to the WGSL/report. WebGPU is required to export; the result may omit effects and does not guarantee visual parity.
+## Scope and validation
+
+This is a best-effort conversion workbench, not a universal renderer port. Minecraft packs can depend on engine-specific render passes, uniforms, texture bindings, framebuffer behavior, bloom, and vertex/compute stages that do not map directly to Bloxd hooks. The current generic GLSL emitter is fragment-focused; vertex/compute stages are inventoried and explicitly reported as unconverted. The reverse converter currently maps only literal RGB surface operations; lighting, sky, cloud, liquid-depth, and post-process logic is preserved and listed for manual conversion unless it fits that subset.
+
+The UI distinguishes generated output from structural parse/reflection results. `@shaderfrog/glsl-parser` provides GLSL parsing/locations, and `wgsl_reflect` parses WGSL structure and reflects entry points/resources; neither is claimed to be full semantic validation against the Bloxd game renderer. No in-game render test is claimed. Bloxd exports require WebGPU availability, and generated effects may not match Minecraft visually.
 
 ## Run locally
 
-Install dependencies with `npm install`, then run `npm run dev`. The Vite build serves `/` and `/browse/`. You can paste source, load an individual GLSL file, or import a Minecraft shader-pack ZIP (up to 32 MB; up to 8 MB of GLSL source is analyzed locally). Iris shader-pack ZIPs are multi-pass: GLSL stages are scanned and processed separately, never merged as if they were a single shader. A full Iris-pack-to-Bloxd port is not supported because pass order, framebuffer inputs, and Iris-specific engine bindings do not map directly to Bloxd hooks. The report blocks export when it finds behavior this translator cannot account for.
+Install dependencies with `npm install`, then run `npm run dev`. The Vite build serves `/` and `/browse/`. You can paste source, load an individual GLSL/WGSL file, or import a shader ZIP (up to 32 MB; shader input is locally analyzed). Iris shader packs are multi-pass; source files are scanned independently and are never merged as though they were one stage. Pass order and Minecraft-specific bindings are not ported automatically.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Then open the Vite URL. The JavaScript GLSL-to-WGSL emitter and JSZip are bundled locally; GLSL source is parsed in the browser and not uploaded. The Modrinth catalog uses the public API and downloads selected project versions directly. Pack export is disabled when `navigator.gpu` is unavailable because Bloxd shader packs require WebGPU.
+Shader sources are parsed in the browser and are not uploaded. Modrinth search uses its public API and downloads selected ZIPs into the local workspace. Pack export is disabled when `navigator.gpu` is unavailable because Bloxd shader packs require WebGPU.
 
-## Output
+## Exports
 
-The exported ZIP includes a generated root `pack.json` with `apiVersion: 5` and `pack.wgsl`; the input Minecraft shader pack does not need to contain a Bloxd manifest. When imported from Modrinth, the listed creator is carried into the output manifest as the author and ShaderBridge is credited for the conversion. For uploaded/pasted sources without trustworthy creator metadata, attribution is marked as unavailable rather than guessed; add the original creator before redistribution. Engine declarations are prepended when Bloxd loads the pack. For hook signatures, pack limits, WebGPU requirements, and validation steps, see the [Bloxd shader-pack docs](https://github.com/lowpowermode03-dev/Bloxd.io-How-To-Make-Shader-Packs).
+- **Bloxd ZIP:** root `pack.json` (`apiVersion: 5`) and `pack.wgsl`.
+- **Minecraft project ZIP:** supported reverse-generated files under `shaders/`, `shaderbridge-conversion-report.json`, and exact original files under `original/`. This export is explicitly partial and not marked as a ready/game-tested pack.
+
+Attribution is carried forward only when creator metadata is available; otherwise it is marked unavailable rather than guessed. For Bloxd hook signatures, pack limits, WebGPU requirements, and validation, see the [Bloxd shader-pack docs](https://github.com/lowpowermode03-dev/Bloxd.io-How-To-Make-Shader-Packs).
+
+## Main modules
+
+- `core/parser/glsl-ir.mjs` — structured GLSL inventory and source-located parse diagnostics.
+- `core/conversion/bloxd-to-minecraft.mjs` — WGSL reflection and restricted reverse translation.
+- `glsl-translator-bridge.js` — browser-local GLSL emitter, parser and ZIP setup.
+- `app.js` — workspace/UI orchestration and existing Modrinth integration.
