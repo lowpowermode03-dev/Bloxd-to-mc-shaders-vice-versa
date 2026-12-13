@@ -1,1 +1,23 @@
-# Bloxd-to-mc-shaders-vice-versa
+# ShaderBridge — Minecraft to Bloxd
+
+A browser-based, local-first partial converter for Minecraft GLSL source to a Bloxd.io shader pack (WGSL, API v5).
+
+## What it translates
+
+The translator recognizes constant `vec3`/`vec4` color assignments, in-place RGB additions and multipliers, and common gamma, grayscale, saturation, contrast, and inversion expressions. It emits Bloxd `bloxdTerrainSurface`, `bloxdLiquidSurface`, and `bloxdModelSurface` hooks. It starts each hook with `bloxdDefaultSurface` and modifies `out.colour`, following the official API pattern. Other shader features are not silently claimed to be converted: screen/depth operations, GLSL uniforms, texture sampling, vertex deformation, discard, macros, and other complex behavior get compatibility notes for manual porting.
+
+This is intentionally a narrow translator, not a general GLSL-to-WGSL compiler. Minecraft shaders can depend on engine-specific render passes, uniforms, texture bindings, and framebuffer behavior that Bloxd does not expose through its hooks. A universal feature-preserving conversion is therefore not possible from source code alone. The converter attempts a best-effort pack even when it finds unsupported or unrecognized behavior, and adds TODO notes to the WGSL/report. WebGPU is required to export; the result may omit effects and does not guarantee visual parity.
+
+## Run locally
+
+Open `index.html` in a modern browser, or serve this directory over HTTP, for example. You can paste source, load an individual GLSL file, or import a Minecraft shader-pack ZIP (up to 32 MB; up to 8 MB of GLSL source is analyzed locally). Complementary ZIPs are recognized and their GLSL stages are scanned, but a full Complementary-to-Bloxd port is not supported: its multi-pass renderer and shader-specific engine bindings have no direct Bloxd hook equivalents. The report blocks export when it finds behavior this translator cannot account for.
+
+```sh
+python3 -m http.server 8000
+```
+
+Then visit `http://localhost:8000`. The Modrinth catalog searches the public Modrinth API in your browser and can download the latest version ZIP for a selected project; files are then analyzed locally and are not uploaded. ZIP generation loads JSZip from jsDelivr; conversion and analysis otherwise run in the browser. Export is blocked when `navigator.gpu` is unavailable because Bloxd shader packs require its WebGPU renderer.
+
+## Output
+
+The ZIP contains a root `pack.json` with `apiVersion: 5` and `pack.wgsl`. Engine declarations are prepended when Bloxd loads the pack. For hook signatures, pack limits, WebGPU requirements, and validation steps, see the [Bloxd shader-pack docs](https://github.com/lowpowermode03-dev/Bloxd.io-How-To-Make-Shader-Packs).

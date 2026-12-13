@@ -1,0 +1,137 @@
+const $=id=>document.getElementById(id);const source=$('source'),drop=$('dropzone');const isBrowsePage=window.location.pathname.split('/').filter(Boolean).join('/')==='browse';if(isBrowsePage){document.body.classList.add('browse-page');document.querySelector('h1').textContent='Browse shader packs';document.querySelector('.intro-copy').textContent='Search Modrinth and import a shader ZIP to try a best-effort Bloxd conversion.';document.querySelector('.browse-nav').textContent='Converter';document.querySelector('.browse-nav').href='/'}let currentReport=null,importedPackInfo=null,lastAnalyzedSource='';
+function invalidateReport(){currentReport=null;$('download').disabled=true;$('report').hidden=true;$('emptyState').hidden=false;$('statusPill').className='status-pill idle';$('statusPill').innerHTML='<i></i> SOURCE CHANGED';$('downloadNote').textContent='Analyze this source to build a fresh Bloxd pack.'}
+source.addEventListener('input',()=>{$('charCount').textContent=`${source.value.length.toLocaleString()} chars`;if(source.value!==lastAnalyzedSource)invalidateReport()});
+$('browse').onclick=()=> $('fileInput').click();$('fileInput').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadFile(f)});
+async function loadFile(file){
+ const maxBytes=file.name.toLowerCase().endsWith('.zip')?32*1024*1024:2*1024*1024;
+ if(file.size>maxBytes){showStandaloneError('File is too large',`Choose a ${file.name.toLowerCase().endsWith('.zip')?'ZIP under 32 MB':'shader file under 2 MB'}.`);return}
+ try{
+  let text;
+  if(file.name.toLowerCase().endsWith('.zip')){
+   if(!window.JSZip)throw new Error('ZIP support is unavailable. Check the connection and reload.');
+   const zip=await JSZip.loadAsync(file,{checkCRC32:true});
+   const candidates=Object.values(zip.files).filter(entry=>!entry.dir&&/\.(glsl|vsh|fsh|vert|frag)$/i.test(entry.name)&&!entry.name.split('/').some(part=>part.startsWith('.')||part==='__MACOSX')).sort((a,b)=>a.name.localeCompare(b.name));
+   if(!candidates.length)throw new Error('No .glsl, .vsh, .fsh, .vert, or .frag files were found in this ZIP.');
+   if(candidates.length>512)throw new Error('This archive has more than 512 shader files; split the pack or select a smaller ZIP.');
+   const declaredSize=candidates.reduce((n,entry)=>n+(entry._data?.uncompressedSize||0),0);
+   if(declaredSize>8*1024*1024)throw new Error('Combined GLSL source exceeds this converter’s 8 MB analysis limit.');
+   const sources=await Promise.all(candidates.map(async entry=>({name:entry.name,text:await entry.async('string')})));
+   const total=sources.reduce((n,item)=>n+new TextEncoder().encode(item.text).length,0);
+   if(total>8*1024*1024)throw new Error('Combined GLSL source exceeds this converter’s 8 MB analysis limit.');
+   text=sources.map(item=>`// ===== Imported source: ${item.name} =====\n${item.text}`).join('\n\n');
+   const archivePaths=Object.values(zip.files).filter(entry=>!entry.dir).map(entry=>entry.name);
+   importedPackInfo={name:file.name,shaderFiles:sources.map(item=>item.name),complementary:/complementary/i.test(file.name+' '+archivePaths.join(' '))};
+   $('fileHint').textContent=`${sources.length} GLSL FILE${sources.length===1?'':'S'} LOADED`;
+   $('shaderName').value=file.name.replace(/\.zip$/i,'').replace(/[_-]+/g,' ');
+  }else{
+   if(!/\.(glsl|vsh|fsh|vert|frag|txt)$/i.test(file.name))throw new Error('Choose a GLSL shader file or a Minecraft shader-pack ZIP.');
+   text=await file.text();importedPackInfo=null;$('fileHint').textContent=file.name.toUpperCase();
+   if(!$('shaderName').value||$('shaderName').value==='Converted Shader')$('shaderName').value=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ');
+  }
+  source.value=text;$('charCount').textContent=`${text.length.toLocaleString()} chars`;invalidateReport();return true;
+ }catch(error){showStandaloneError('Could not load shader',error.message||'Try a UTF-8 encoded GLSL file or a valid ZIP archive.');return false}
+}
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)loadFile(f)});
+function addFinding(type,title,detail){return {type,title,detail}}
+function detectEffects(src){
+ const clean=src.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/[^\n]*/g,' ');
+ const re=/\b(?:gl_FragColor|\w*(?:frag|color)\w*)\b(?:\s*\.\s*rgb)?\s*(\*=|\+=|=(?!=))\s*vec[34]\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/gi;
+ const effects=[];let match;
+ while((match=re.exec(clean))!==null){const rgb=match.slice(2,5).map(Number);if(!rgb.every(Number.isFinite)||!rgb.every(value=>value>=0&&value<=4))continue;const kind=match[1]==='*='?'multiply':match[1]==='+='?'add':'set';const alpha=match[5]===undefined?null:Number(match[5]);effects.push({kind,rgb,alpha,index:match.index});}
+ const gammaRe=/\b([A-Za-z_]\w*)\s*\.\s*rgb\s*=\s*pow\s*\(\s*\1\s*\.\s*rgb\s*,\s*vec3\s*\(\s*([\d.]+)\s*\)\s*\)/gi;while((match=gammaRe.exec(clean))!==null){const value=Number(match[2]);if(value>0&&value<=4)effects.push({kind:'gamma',value,index:match.index})}
+ const grayRe=/\b([A-Za-z_]\w*)\s*\.\s*rgb\s*=\s*vec3\s*\(\s*dot\s*\(\s*\1\s*\.\s*rgb\s*,\s*vec3\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)\s*\)\s*\)/gi;while((match=grayRe.exec(clean))!==null){const weights=match.slice(2,5).map(Number);if(weights.every(Number.isFinite))effects.push({kind:'grayscale',weights,index:match.index})}
+ const satRe=/\b([A-Za-z_]\w*)\s*\.\s*rgb\s*=\s*mix\s*\(\s*vec3\s*\(\s*dot\s*\(\s*\1\s*\.\s*rgb\s*,\s*vec3\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)\s*\)\s*\)\s*,\s*\1\s*\.\s*rgb\s*,\s*([\d.]+)\s*\)/gi;while((match=satRe.exec(clean))!==null){const weights=match.slice(2,5).map(Number),amount=Number(match[5]);if(weights.every(Number.isFinite)&&amount>=0&&amount<=4)effects.push({kind:'saturation',weights,amount,index:match.index})}
+ const invRe=/\b([A-Za-z_]\w*)\s*\.\s*rgb\s*=\s*(?:vec3\s*\(\s*1(?:\.0)?\s*\)|1(?:\.0)?)\s*-\s*\1\s*\.\s*rgb/gi;while((match=invRe.exec(clean))!==null)effects.push({kind:'invert',index:match.index})
+ const contrastRe=/\b([A-Za-z_]\w*)\s*\.\s*rgb\s*=\s*\(\s*\1\s*\.\s*rgb\s*-\s*vec3\s*\(\s*([\d.]+)\s*\)\s*\)\s*\*\s*([\d.]+)\s*\+\s*vec3\s*\(\s*([\d.]+)\s*\)/gi;while((match=contrastRe.exec(clean))!==null){const values=match.slice(2,5).map(Number);if(values.every(Number.isFinite))effects.push({kind:'contrast',center:values[0],amount:values[1],offset:values[2],index:match.index})}
+ return effects.sort((a,b)=>a.index-b.index);
+}
+function detectTint(src){return detectEffects(src).find(effect=>effect.kind==='multiply')?.rgb||null}
+function analyze(src){const out=[];const has=re=>re.test(src);if(!src.trim()){out.push(addFinding('error','No shader source','Paste GLSL source or choose a shader file to begin.'));return {out,block:true,webgpu:false,tint:null}}
+const webgpu=!!navigator.gpu,effects=detectEffects(src),tint=effects.find(effect=>effect.kind==='multiply')?.rgb||null;const features={clouds:/\bclouds?\b|\bvolumetric\b/i.test(src),water:/\bwater\b|\bwaterfall\b|\bfoam\b|\brefraction\b|\breflection\b|\bwave(s)?\b/i.test(src)};if(importedPackInfo?.complementary)out.push(addFinding('warning','Complementary pack detected','Complementary is a multi-pass Iris/OptiFine shader pack (deferred, composite, shadow, and post-process stages). This importer reads GLSL files from its ZIP, but those render passes and engine bindings do not map one-to-one to Bloxd hooks. Automatic full conversion is unavailable; export stays blocked unless every detected feature is supported.'));if(!webgpu)out.push(addFinding('error','WebGPU is unavailable','Bloxd shader packs only run on Bloxd’s WebGPU renderer. navigator.gpu is unavailable in this browser/device, so export is disabled. Try a current Chromium browser on a WebGPU-capable device.'));
+const version=src.match(/#version\s+([^\n]+)/);if(version)out.push(addFinding('warning','GLSL version directive',`#version ${version[1].trim()} is replaced by WGSL/API v5.`));
+if(features.clouds)out.push(addFinding('warning','Cloud effect detected','Added a Bloxd-native cloud bake and sky hook. This recreates a basic cloud layer, not Minecraft’s source cloud algorithm.'));if(features.water)out.push(addFinding('warning','Water effect detected','Added a Bloxd liquid-light wave and highlight recipe. This approximates water appearance; Minecraft refraction, scene-color sampling, and vertex displacement are not reproduced.'));if(effects.length){out.push(addFinding('success','Constant RGB operations translated',`Mapped ${effects.length} constant RGB operation${effects.length===1?'':'s'} (color, gamma, saturation, contrast, and inversion) into Bloxd surface hooks.`));out.push(addFinding('warning','Render-target mapping is approximate','The imported Minecraft source may belong to a particular pass or material; this first-pass translator applies recognized color operations to terrain, liquid, and model hooks because it cannot reliably infer pass equivalence. Review and split the output manually if needed.'))}
+const patterns=[[/\bgl_FragDepth\b|\bgl_FragCoord\b/,'Screen-space/depth effect','Minecraft screen coordinates and fragment depth have no direct equivalent in Bloxd surface hooks; redesign this effect.'],[/\bgl_Position\b|\bgl_VertexID\b|\bgl_Vertex\b/,'Vertex pipeline logic','Vertex deformation is not translated. Bloxd vertex hooks require different inputs and are unavailable in strict games; rewrite carefully if needed.'],[/\btexture2D\s*\(|\btexture\s*\(/,'Texture sampling','Minecraft sampler units are not preserved. Rewrite sampling with Bloxd’s documented texture catalog/API.'],[/\buniform\s+(?!.*(?:sampler|texture))\w+/,'Minecraft uniforms','Minecraft uniforms are not mapped to Bloxd inputs. Replace matrices, time, camera, or lighting values with documented Bloxd data/functions.'],[/\bdiscard\b/,'Fragment discard','GLSL discard behavior is not translated to Bloxd surface hooks.'],[/\b(mat\w+|sampler\w+)\b|\bimage(Store|Load)\b|\bbarrier\s*\(/,'Advanced GLSL resources','GLSL resource bindings, image operations, and synchronization cannot be directly carried into a Bloxd pack.'],[/\b(dFdx|dFdy|fwidth)\s*\(/,'Derivative operations','Derivative behavior is pipeline-dependent and is not translated.'],[/\b#define\b|\b#ifdef\b|\b#ifndef\b/,'GLSL preprocessor directives','GLSL macros are not expanded. Translate conditionals to Bloxd’s supported preprocessor flags manually.'],[/\bwhile\s*\(|\bdo\s*\{/,'Dynamic loop','Dynamic loop behavior may fail WGSL validation or Bloxd shader constraints; inspect manually.']];
+patterns.forEach(([re,title,detail])=>{if(has(re))out.push(addFinding('warning',title,detail))});
+const hasDirectOutput=/\b(?:gl_FragColor|\w*(?:frag|color)\w*)\s*=(?!=)/i.test(src);if((hasDirectOutput&&!effects.some(effect=>effect.kind==='set'))||(/\bout\s+vec4\b/.test(src)&&!effects.length))out.push(addFinding('warning','Fragment output logic','Dynamic or non-constant GLSL fragment output expressions are not translated. A constant vec3/vec4 assignment and in-place constant RGB additions/multipliers are supported; other color logic is retained as a TODO in the output.'));
+if(!effects.length)out.push(addFinding('warning','No direct effect mapping found','No supported constant color operation was detected. The generated pack preserves Bloxd defaults and includes the Bloxd cloud/sky starter; source-specific Minecraft effects remain TODOs.'));
+if(tint&&out.every(x=>x.type==='success'||(x.type==='warning'&&x.title==='GLSL version directive')))out.push(addFinding('success','Supported features accounted for','The detected constant RGB multiplier is mapped to Bloxd terrain, liquid, and model surface hooks. This only covers the detected operation; it does not establish parity with Minecraft’s renderer.'));
+const block=!webgpu;return {out,block,webgpu,tint,effects,features}}
+function showStandaloneError(title,detail){render({out:[addFinding('error',title,detail)],block:true,webgpu:!!navigator.gpu},'')}
+function render(report,src){currentReport=report;lastAnalyzedSource=src;$('emptyState').hidden=true;$('report').hidden=false;const errors=report.out.filter(x=>x.type==='error').length,warns=report.out.filter(x=>x.type==='warning').length;const pill=$('statusPill');pill.className=`status-pill ${report.block?'bad':warns?'review':'good'}`;pill.innerHTML=`<i></i> ${report.block?'WEBGPU REQUIRED':warns?'BEST-EFFORT READY':'READY TO EXPORT'}`;
+$('summary').className=`summary ${report.block||warns?'warn':''}`;let summaryText;if(report.block)summaryText='WebGPU is unavailable in this browser, so Bloxd pack export is disabled. You can still inspect the best-effort WGSL below.';else if(warns)summaryText=`Best-effort output is ready with ${report.effects?.length||0} recognized color operation(s) mapped. ${warns} compatibility note(s) may represent omitted behavior; review every TODO before use.`;else if(report.effects?.length)summaryText=`Translated ${report.effects.length} constant RGB operation(s) into Bloxd hooks. Test and refine in-game.`;else summaryText='No source-specific operation was recognized. A Bloxd starter pack is ready for manual editing.';$('summary').textContent=summaryText;
+$('reportList').innerHTML=report.out.map(f=>`<div class="finding ${f.type}"><span class="finding-icon">${f.type==='error'?'!':f.type==='warning'?'△':'✓'}</span><div><strong>${escapeHtml(f.title)}</strong><p>${escapeHtml(f.detail)}</p></div></div>`).join('');$('output').textContent=generateWGSL(src);const enabled=!report.block;$('download').disabled=!enabled;$('downloadNote').textContent=enabled?'Best-effort ZIP. Review the compatibility report and TODO comments; unsupported Minecraft effects may be omitted.':report.webgpu?'WebGPU is required; this browser cannot export Bloxd packs.':'No source loaded.'}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function createPackManifest(name){return {apiVersion:5,name:name.trim(),author:'ShaderBridge',description:'Best-effort conversion from Minecraft GLSL. Review compatibility notes before use.'}}
+function validateGeneratedPack(manifest,wgsl){const errors=[];if(manifest.apiVersion!==5)errors.push('pack.json apiVersion must be numeric 5.');if(typeof manifest.name!=='string'||!manifest.name.trim())errors.push('pack.json name is required.');if(new TextEncoder().encode(JSON.stringify(manifest,null,2)).length>64*1024)errors.push('pack.json exceeds the 64 KB Bloxd limit.');if(new TextEncoder().encode(wgsl).length>256*1024)errors.push('pack.wgsl exceeds the 256 KB Bloxd source limit.');return errors}
+function generateWGSL(src, report=currentReport){
+ const effects=report?.effects||[];
+ const todos=(report?.out||[]).filter(item=>item.type==='warning').map(item=>`// TODO [${item.title}]: ${item.detail.replace(/[\r\n]+/g,' ').slice(0,220)}`).join('\n');
+ const operations=effects.map((effect,index)=>{
+  if(effect.kind==='gamma')return `    out.colour = pow(max(out.colour, vec3f(0.0)), vec3f(${Number(effect.value.toFixed(4))}));`;
+  if(effect.kind==='invert')return '    out.colour = vec3f(1.0) - out.colour;';
+  if(effect.kind==='contrast')return `    out.colour = (out.colour - vec3f(${Number(effect.center.toFixed(4))})) * ${Number(effect.amount.toFixed(4))} + vec3f(${Number(effect.offset.toFixed(4))});`;
+  if(effect.kind==='grayscale'||effect.kind==='saturation'){
+   const weights=`vec3f(${effect.weights.map(x=>Number(x.toFixed(4))).join(', ')})`,luma=`packLuma${index}`;
+   const finish=effect.kind==='grayscale'?`out.colour = vec3f(${luma});`:`out.colour = mix(vec3f(${luma}), out.colour, ${Number(effect.amount.toFixed(4))});`;
+   return `    let ${luma} = dot(out.colour, ${weights});\n    ${finish}`;
+  }
+  const rgb=`vec3f(${effect.rgb.map(x=>Number(x.toFixed(4)).toString()).join(', ')})`;
+  if(effect.kind==='set'&&effect.alpha!==null)return `    out.colour = ${rgb};\n#ifdef BLOXD_ALPHA\n    out.alpha = ${Number(effect.alpha.toFixed(4))};\n#endif`;
+  return `    out.colour ${effect.kind==='multiply'?'*=':effect.kind==='add'?'+=':'='} ${rgb};`;
+ }).join('\n');
+ const surface=(name,arg='surface')=>`fn ${name}(${arg}: BloxdSurfaceIn) -> BloxdSurface {\n    var out = bloxdDefaultSurface(${arg});\n${operations||'    // No recognized color operation; preserve Bloxd defaults.'}\n    out.colour = clamp(out.colour, vec3f(0.0), vec3f(1.0));\n    return out;\n}`;
+ const light=(name)=>`fn ${name}(surface: BloxdSurface, light: BloxdLightIn) -> BloxdLight {\n    return bloxdDefaultLight(surface, light);\n}`;
+ const vertex=(name)=>`fn ${name}(vertex: BloxdVertexIn) -> BloxdVertex {\n    return bloxdDefaultVertex(vertex);\n}`;
+ const water=report?.features?.water?`fn pack_waterWaveNormal(p: vec3f, t: f32) -> vec3f {\n    let c1 = cos(p.x + t * 1.6);\n    let c2 = cos(p.z * 1.35 + t * 1.28);\n    let c3 = cos((p.x + p.z) * 0.70 - t * 1.76);\n    let dx = 0.50 * c1 + 0.105 * c3;\n    let dz = 0.4725 * c2 + 0.105 * c3;\n    return normalize(vec3f(-dx * 0.55, 1.0, -dz * 0.55));\n}\nfn bloxdLiquidLight(surface: BloxdSurface, light: BloxdLightIn) -> BloxdLight {\n    var out = bloxdDefaultLight(surface, light);\n    let world = bloxdWorldPosition(light.position);\n    let viewDir = normalize(bloxdEyePosition() - light.position);\n    let baseN = normalize(light.normal);\n    let waveN = normalize(mix(baseN, pack_waterWaveNormal(world, bloxdSeconds()), clamp(baseN.y * 2.0, 0.0, 1.0)));\n    out.colour *= vec3f(0.88, 0.97, 1.04);\n    let sunLength = length(bloxdSunDirection());\n    if (bloxdLit() && sunLength > 0.5) {\n        let sunDir = bloxdSunDirection() / sunLength;\n        let halfDir = normalize(viewDir + sunDir);\n        let glint = pow(max(dot(waveN, halfDir), 0.0), 96.0) * 0.45 * clamp(light.skyLight, 0.0, 1.0);\n        out.colour += vec3f(1.0, 0.97, 0.90) * glint;\n    }\n    return out;\n}`:light('bloxdLiquidLight');
+ return `// Best-effort GLSL → Bloxd API v5 hook pack. Review all TODOs before use.\n// This pack emits every documented Bloxd render hook. Unsupported GLSL logic is not copied.\n// Mapped operations: ${effects.length}; cloud and water recipes are Bloxd-native approximations.\n${todos}\n\n#ifndef BLOXD_STRICT\n${vertex('bloxdTerrainVertex')}\n\n${vertex('bloxdLiquidVertex')}\n\n${vertex('bloxdModelVertex')}\n#endif\n\n${surface('bloxdTerrainSurface')}\n\n${light('bloxdTerrainLight')}\n\n${surface('bloxdLiquidSurface')}\n\n${water}\n\n${surface('bloxdModelSurface')}\n\n${light('bloxdModelLight')}\n\nfn bloxdCloudTexture(texel: vec2i) -> f32 {\n    let p = vec2f(texel) * (16.0 / 512.0);\n    let n = bloxdGradientNoise2dPeriodic(p, vec2f(16.0), vec2i(0, 0));\n    return select(-1.0, 1.0, n.x > 0.60);\n}\n\nconst packCloudHeight = 192.0;\nconst packCloudScale = 8.0;\nfn bloxdSkyLight(sky: BloxdSkyIn) -> BloxdSky {\n    var out = bloxdDefaultSkyLight(sky);\n    if (sky.direction.y > 0.02) {\n        let cam = bloxdWorldPosition(bloxdEyePosition());\n        let t = (packCloudHeight - cam.y) / sky.direction.y;\n        let hit = cam.xz + sky.direction.xz * t;\n        let texel = vec2i(hit / packCloudScale);\n        if (bloxdCloudTexel(texel) > 0.0) {\n            bloxdSetCloudCover(0.95);\n            out.colour = vec3f(0.97, 0.97, 0.99);\n        }\n    }\n    return out;\n}\n`;
+}
+$('convert').addEventListener('click',()=>{const src=source.value;render(analyze(src),src)});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('output').textContent);$('copy').textContent='Copied!';setTimeout(()=>$('copy').textContent='Copy',1200)}catch{$('copy').textContent='Select text';setTimeout(()=>$('copy').textContent='Copy',1500)}});
+$('download').addEventListener('click',async()=>{if(!currentReport||currentReport.block)return;if(!window.JSZip){$('downloadNote').textContent='ZIP library did not load. Check your connection and reload.';return}const zip=new JSZip(),name=($('shaderName').value.trim()||'Converted Shader').slice(0,48),manifest=createPackManifest(name),wgsl=$('output').textContent;const validation=validateGeneratedPack(manifest,wgsl);if(validation.length){$('downloadNote').textContent=validation.join(' ');return}zip.file('pack.json',JSON.stringify(manifest,null,2));zip.file('pack.wgsl',wgsl);const blob=await zip.generateAsync({type:'blob'});if(blob.size>32*1024*1024){$('downloadNote').textContent='Generated ZIP exceeds Bloxd’s 32 MB limit.';return}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'bloxd-pack'}.zip`;a.click();URL.revokeObjectURL(a.href)});
+
+// Modrinth catalog: uses the public v2 API and imports the selected version ZIP locally.
+const modrinthState={offset:0,limit:12,query:'',index:'downloads',busy:false};
+const modrinthStatus=$('modrinthStatus'),modrinthResults=$('modrinthResults'),modrinthMore=$('modrinthMore');
+function formatDownloads(value){if(!Number.isFinite(value))return '';return Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value)+' downloads'}
+async function searchModrinth(append=false){
+ if(modrinthState.busy)return;modrinthState.busy=true;const button=$('modrinthSearch');button.disabled=true;
+ if(!append){modrinthState.offset=0;modrinthResults.replaceChildren();modrinthStatus.textContent='Searching Modrinth shader packs…'}else modrinthStatus.textContent='Loading more shader packs…';
+ const facets=JSON.stringify([['project_type:shader']]);const params=new URLSearchParams({query:modrinthState.query,facets,index:modrinthState.index,offset:String(modrinthState.offset),limit:String(modrinthState.limit)});
+ try{
+  const response=await fetch(`https://api.modrinth.com/v2/search?${params}`,{headers:{'Accept':'application/json'}});
+  if(!response.ok)throw new Error(`Modrinth returned HTTP ${response.status}.`);
+  const data=await response.json();if(!Array.isArray(data.hits))throw new Error('Unexpected response from Modrinth.');
+  if(!append)modrinthResults.replaceChildren();
+  for(const hit of data.hits){
+   const projectUrl=`https://modrinth.com/shader/${encodeURIComponent(hit.slug)}`;
+   const icon=hit.icon_url?`<img class="mod-icon" src="${escapeHtml(hit.icon_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="mod-icon" aria-hidden="true"></span>';
+   const card=document.createElement('article');card.className='mod-card';
+   card.innerHTML=`${icon}<div class="mod-card-content"><div class="mod-card-title"><strong title="${escapeHtml(hit.title||'Untitled shader')}">${escapeHtml(hit.title||'Untitled shader')}</strong><span class="mod-downloads">${escapeHtml(formatDownloads(hit.downloads))}</span></div><p>${escapeHtml(hit.description||'No description provided.')}</p><div class="mod-card-foot"><a href="${projectUrl}" target="_blank" rel="noreferrer">View project ↗</a><button class="mod-import" type="button" data-project="${escapeHtml(hit.project_id)}" data-slug="${escapeHtml(hit.slug)}">Import latest ZIP</button></div></div>`;
+   modrinthResults.append(card);
+  }
+  modrinthState.offset+=data.hits.length;modrinthMore.hidden=modrinthState.offset>=data.total||data.hits.length===0;
+  modrinthStatus.textContent=data.total?`Showing ${Math.min(modrinthState.offset,data.total).toLocaleString()} of ${data.total.toLocaleString()} shader packs on Modrinth.`:'No shader packs matched. Try a broader search.';
+ }catch(error){modrinthStatus.textContent=`Could not load Modrinth: ${error.message} You can still upload a ZIP below.`;modrinthMore.hidden=true}
+ finally{modrinthState.busy=false;button.disabled=false}
+}
+$('modrinthForm').addEventListener('submit',event=>{event.preventDefault();modrinthState.query=$('modrinthQuery').value.trim();modrinthState.index=$('modrinthSort').value;searchModrinth(false)});
+$('modrinthMore').addEventListener('click',()=>searchModrinth(true));
+modrinthResults.addEventListener('click',async event=>{
+ const button=event.target.closest('.mod-import');if(!button||button.disabled)return;
+ const projectId=button.dataset.project,slug=button.dataset.slug;button.disabled=true;button.textContent='Fetching version…';modrinthStatus.textContent=`Getting the latest ${slug} release from Modrinth…`;
+ try{
+  const response=await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(projectId)}/version`,{headers:{'Accept':'application/json'}});if(!response.ok)throw new Error(`Could not read project versions (HTTP ${response.status}).`);
+  const versions=await response.json();if(!Array.isArray(versions)||!versions.length)throw new Error('This project has no downloadable versions.');
+  const version=versions.find(item=>item.files?.some(file=>file.primary))||versions[0];const file=version.files?.find(item=>item.primary)||version.files?.[0];if(!file?.url)throw new Error('No downloadable file was listed for the latest version.');
+  const downloadUrl=new URL(file.url);if(downloadUrl.protocol!=='https:'||downloadUrl.hostname!=='cdn.modrinth.com')throw new Error('Modrinth returned an unexpected download host; download the file from the project page instead.');
+  button.textContent='Downloading ZIP…';const download=await fetch(downloadUrl.href);if(!download.ok)throw new Error(`Download failed (HTTP ${download.status}).`);
+  const blob=await download.blob();if(blob.size>32*1024*1024)throw new Error('This version ZIP exceeds the converter’s 32 MB import limit.');
+  const filename=(file.filename||`${slug}-${version.version_number}.zip`).replace(/[\\/]/g,'_');const zipFile=new File([blob],filename,{type:'application/zip'});
+  if(await loadFile(zipFile)){$('convert').click();if(isBrowsePage)document.body.classList.add('browse-imported');modrinthStatus.textContent=`Imported ${slug} ${version.version_number}. Review the report before exporting.`;window.scrollTo({top:$('workspaceAnchor')?.offsetTop||$('source').offsetTop,behavior:'smooth'})}
+ }catch(error){modrinthStatus.textContent=`Could not import ${slug}: ${error.message}`}
+ finally{button.disabled=false;button.textContent='Import latest ZIP'}
+});
+searchModrinth(false);
+
+// Expose the deterministic conversion core for lightweight tests and future integrations.
+window.ShaderBridge = Object.freeze({ analyze, detectTint, detectEffects, generateWGSL, createPackManifest, validateGeneratedPack });
