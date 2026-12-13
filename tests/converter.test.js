@@ -132,11 +132,12 @@ test('maps Minecraft shadow references to Bloxd native sun/moon shadow sampling'
   const wgsl = api.generateWGSL('', report);
   assert.ok(wgsl.includes('let shadowFactor = bloxdShadow();'));
   assert.ok(wgsl.includes('mix(vec3f(0.58, 0.62, 0.72), vec3f(1.0), shadowFactor)'));
+  assert.equal(api.analyze('// shadowMap is mentioned only in a comment').features.shadows, false);
 });
 
 test('detects water/cloud effects and emits Bloxd native recipes', () => {
   const api = loadConverter();
-  const report = api.analyze('void main(){ /* water waves and clouds */ }');
+  const report = api.analyze('float water = 0.0; float clouds = 0.0; void main(){}');
   assert.equal(report.features.water, true);
   assert.equal(report.features.clouds, true);
   const wgsl = api.generateWGSL('', report);
