@@ -22,7 +22,7 @@ const context = {
   fetch: async () => ({ ok: true, json: async () => ({ hits: [], total: 0 }) }),
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../app.js'), 'utf8'), context);
-const { normalizeGlslForNaga } = context.window.ShaderBridge;
+const { normalizeGlslForNaga, adaptNagaFragmentToSurface, generateWGSL } = context.window.ShaderBridge;
 await init();
 
 test('normalizes and converts a legacy GLSL fragment stage to WGSL', () => {
@@ -31,6 +31,21 @@ test('normalizes and converts a legacy GLSL fragment stage to WGSL', () => {
   const wgsl = translate({ from: 'glsl', to: 'wgsl', source: normalized, parseOptions: { stage: 'fragment' } });
   assert.match(wgsl, /@fragment/);
   assert.match(wgsl, /shaderBridgeFragColor/);
+});
+
+test('adapts a simple Naga fragment entry point into a Bloxd surface hook body', () => {
+  const glsl = '#version 120\nvarying vec2 texCoord; void main(){ gl_FragColor = vec4(texCoord, 0.0, 1.0); }';
+  const normalized = normalizeGlslForNaga(glsl, 'fragment');
+  const wgsl = translate({ from: 'glsl', to: 'wgsl', source: normalized, parseOptions: { stage: 'fragment' } });
+  const adapted = adaptNagaFragmentToSurface(wgsl);
+  assert.ok(adapted);
+  assert.match(adapted.helpers, /fn main_1/);
+  assert.match(adapted.hook, /surface\.uv/);
+  assert.match(adapted.hook, /out\.colour/);
+  const pack = generateWGSL(glsl, { effects: [], out: [], features: {}, naga: { hook: { ...adapted, target: 'terrain', note: 'test fragment hook' } } });
+  assert.ok(pack.includes('fn main_1()'));
+  assert.ok(pack.includes('fn bloxdTerrainSurface'));
+  assert.ok(pack.includes('texCoord_1 = surface.uv'));
 });
 
 test('normalizes legacy vertex attributes and translates to a WGSL vertex stage', () => {

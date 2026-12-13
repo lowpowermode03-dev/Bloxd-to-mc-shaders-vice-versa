@@ -37,8 +37,11 @@ test('builds the Bloxd v5 ZIP root manifest and validates documented size limits
   const manifest = api.createPackManifest('Pack Test');
   assert.deepEqual(JSON.parse(JSON.stringify(manifest)), {
     apiVersion: 5, name: 'Pack Test', author: 'ShaderBridge',
-    description: 'Best-effort conversion from Minecraft GLSL. Review compatibility notes before use.',
+    description: 'Best-effort conversion from Minecraft GLSL by ShaderBridge. Original creator attribution was not available; add it before sharing if known.',
   });
+  const attributed = api.createPackManifest('Adapted', 'Source Artist');
+  assert.equal(attributed.author, 'Source Artist');
+  assert.match(attributed.description, /Converted by ShaderBridge/);
   assert.deepEqual(Array.from(api.validateGeneratedPack(manifest, 'fn test() {}')), []);
   assert.ok(api.validateGeneratedPack({ apiVersion: '5', name: 'bad' }, '').some(message => message.includes('numeric 5')));
   const app = fs.readFileSync(require.resolve('../app.js'), 'utf8');
