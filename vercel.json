@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/browse", "destination": "/browse/index.html" }
+    { "source": "/browse", "destination": "/browse/index.html" },
+    { "source": "/updates", "destination": "/updates/index.html" }
   ]
 }
