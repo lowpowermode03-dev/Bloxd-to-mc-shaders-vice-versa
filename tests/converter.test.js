@@ -45,7 +45,7 @@ test('does not combine color operations from separate Minecraft render-pass file
 test('ships a simple /updates changelog route with correct asset paths', () => {
   const html = fs.readFileSync(require.resolve('../updates/index.html'), 'utf8');
   assert.ok(html.includes('<h1>Updates</h1>'));
-  assert.ok(html.includes('href="/style.css"'));
+  assert.ok(html.includes('href="/style.css?v=4"'));
   assert.ok(html.includes('datetime="2026-12-13"'));
   assert.ok(fs.readFileSync(require.resolve('../vercel.json'), 'utf8').includes('"/updates"'));
 });
@@ -53,7 +53,7 @@ test('ships a simple /updates changelog route with correct asset paths', () => {
 test('ships a /browse Modrinth route with root asset paths', () => {
   const html = fs.readFileSync(require.resolve('../browse/index.html'), 'utf8');
   assert.ok(html.includes('id=\"modrinthCatalog\"'));
-  assert.ok(html.includes('href=\"/style.css\"'));
+  assert.ok(html.includes('href=\"/style.css?v=4\"'));
   assert.ok(html.includes('src=\"/main.js\"'));
   assert.ok(fs.readFileSync(require.resolve('../vercel.json'), 'utf8').includes('\"/browse\"'));
 });
@@ -82,9 +82,10 @@ test('translates a literal RGB multiplier into Bloxd surface hooks', () => {
   assert.deepEqual(Array.from(report.tint), [1.1, 0.9, 1]);
   assert.equal(report.block, false);
   const wgsl = api.generateWGSL('source', report);
-  for (const hook of ['bloxdTerrainSurface', 'bloxdLiquidSurface', 'bloxdModelSurface', 'bloxdCloudTexture', 'bloxdSkyLight']) {
+  for (const hook of ['bloxdTerrainSurface', 'bloxdLiquidSurface', 'bloxdModelSurface', 'bloxdSkyLight']) {
     assert.ok(wgsl.includes(`fn ${hook}`), `${hook} should be generated`);
   }
+  assert.ok(!wgsl.includes('fn bloxdCloudTexture'));
   assert.ok(wgsl.includes('vec3f(1.1, 0.9, 1)'));
 });
 
@@ -126,9 +127,10 @@ test('emits every Bloxd API v5 hook with strict guards around vertex hooks', () 
   const api = loadConverter();
   const report = api.analyze('plain GLSL fragment source');
   const wgsl = api.generateWGSL('', report);
-  for (const hook of ['bloxdTerrainVertex','bloxdTerrainSurface','bloxdTerrainLight','bloxdLiquidVertex','bloxdLiquidSurface','bloxdLiquidLight','bloxdModelVertex','bloxdModelSurface','bloxdModelLight','bloxdSkyLight','bloxdCloudTexture']) {
+  for (const hook of ['bloxdTerrainVertex','bloxdTerrainSurface','bloxdTerrainLight','bloxdLiquidVertex','bloxdLiquidSurface','bloxdLiquidLight','bloxdModelVertex','bloxdModelSurface','bloxdModelLight','bloxdSkyLight']) {
     assert.ok(wgsl.includes(`fn ${hook}`), `missing ${hook}`);
   }
+  assert.ok(!wgsl.includes('fn bloxdCloudTexture'));
   assert.ok(wgsl.includes('#ifndef BLOXD_STRICT'));
   assert.ok(wgsl.includes('bloxdDefaultVertex(vertex)'));
 });
@@ -143,6 +145,10 @@ test('maps fog through Bloxd environment fog and does not globally fake imported
   assert.ok(!importedWater.includes('pack_waterWaveNormal'));
   assert.ok(!importedWater.includes('bloxdOpaqueBehind()'));
   assert.ok(importedWater.includes('fn bloxdLiquidLight'));
+  const importedClouds = api.generateWGSL('', { effects: [], out: [], features: { clouds: true }, importedPack: true });
+  assert.ok(importedClouds.includes('fn bloxdCloudTexture'));
+  assert.ok(importedClouds.includes('bloxdSetCloudCover(0.95)'));
+  assert.ok(importedClouds.includes('native approximation'));
 });
 
 test('maps Minecraft shadow references to Bloxd native sun/moon shadow sampling', () => {
