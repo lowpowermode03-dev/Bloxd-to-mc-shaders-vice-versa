@@ -47,12 +47,16 @@ test('adapts a simple Naga fragment entry point into a Bloxd surface hook body',
   const wgsl = translate({ from: 'glsl', to: 'wgsl', source: normalized, parseOptions: { stage: 'fragment' } });
   const adapted = adaptNagaFragmentToSurface(wgsl);
   assert.ok(adapted);
-  assert.match(adapted.helpers, /fn main_1/);
+  assert.match(adapted.helpers, /fn pack_main_1/);
   assert.match(adapted.hook, /surface\.uv/);
   assert.match(adapted.hook, /out\.colour/);
-  const pack = generateWGSL(glsl, { effects: [], out: [], features: {}, naga: { hook: { ...adapted, target: 'terrain', note: 'test fragment hook' } } });
-  assert.ok(pack.includes('fn main_1()'));
+  const terrain = adaptNagaFragmentToSurface(wgsl, 'pack_terrain');
+  const model = adaptNagaFragmentToSurface(wgsl, 'pack_model');
+  const pack = generateWGSL(glsl, { effects: [], out: [], features: {}, naga: { hooks: { terrain: { ...terrain, target: 'terrain', note: 'terrain test hook' }, model: { ...model, target: 'model', note: 'model test hook' } } } });
+  assert.ok(pack.includes('fn pack_terrain_main_1()'));
+  assert.ok(pack.includes('fn pack_model_main_1()'));
   assert.ok(pack.includes('fn bloxdTerrainSurface'));
+  assert.ok(pack.includes('fn bloxdModelSurface'));
   assert.ok(pack.includes('texCoord_1 = surface.uv'));
 });
 
