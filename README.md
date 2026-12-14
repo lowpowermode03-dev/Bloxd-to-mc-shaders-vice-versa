@@ -2,6 +2,12 @@
 
 A browser-based, local-first shader conversion workbench for Minecraft GLSL and Bloxd API v5 WGSL packs.
 
+## GLSL version upgrade → WGSL
+
+The forward converter first builds a desktop GLSL **4.60** intermediate (`core/conversion/glsl-upgrade.mjs`), then tries WGSL backends. For GLSL ES 1.00 inputs it applies known mechanical rewrites such as `attribute`/`varying` to explicit-location `in`/`out`, `gl_FragColor`/`gl_FragData` to declared fragment outputs, common `texture2D`/`textureCube` aliases to modern texture functions, and removal of ES precision declarations/qualifiers. Matching varyings across files get stable shared locations. The intermediate is shown and included in exports so users can inspect the stage between GLSL and WGSL.
+
+This is a compatibility upgrader for common syntax, not a complete GLSL specification rewriter. Extensions and fixed-function built-ins receive diagnostics; compiler errors remain attached to their backend attempt. Source versions newer than GLSL 4.60 are refused rather than silently downgraded. Naga’s checked-in 2022 WebAssembly build is used only as a candidate, so “latest GLSL intermediate” does not imply every 4.60 feature is supported by that old compiler.
+
 ## Multi-engine conversion
 
 Each imported GLSL shader file and Iris pass is compiled independently by the engines that are actually bundled. ShaderBridge currently runs:
@@ -45,7 +51,7 @@ The Vite app serves `/` and `/browse/`. You can paste source, load an individual
 
 ## Exports
 
-- **Bloxd ZIP:** root `pack.json` (`apiVersion: 5`) and `pack.wgsl`, source backups, conversion report, plus a separate `translated-wgsl/` directory with selected per-file candidates, alternatives, and engine audit. The generic WGSL files are not Bloxd hooks or a ready-to-load Bloxd shader pack.
+- **Bloxd ZIP:** root `pack.json` (`apiVersion: 5`) and `pack.wgsl`, source backups, conversion report, `upgraded-glsl/` intermediates, plus a separate `translated-wgsl/` directory with selected per-file candidates, alternatives, and engine audit. The generic WGSL files are not Bloxd hooks or a ready-to-load Bloxd shader pack.
 - **WGSL comparison ZIP:** every successful backend candidate under `candidates/`, the selected whole-file result under `selected/`, and `source-audit.json` listing attempted backends and failures.
 - **Minecraft project ZIP:** supported reverse-generated files under `shaders/`, a conversion report, and exact original files under `original/`. This export is partial and not marked as game-tested.
 
@@ -54,6 +60,7 @@ Attribution is carried forward only when creator metadata is available; otherwis
 ## Main modules
 
 - `core/parser/glsl-ir.mjs` — structured GLSL inventory and source-located diagnostics.
+- `core/conversion/glsl-upgrade.mjs` — GLSL 1.00–4.60 compatibility modernization and stable stage-interface locations.
 - `core/conversion/translator-ensemble.mjs` — candidate selection and per-file assembly policy.
 - `core/conversion/bloxd-to-minecraft.mjs` — WGSL reflection and restricted reverse translation.
 - `naga-compiler.worker.js` / `vendor/naga-js/` — local Naga.js WebAssembly compiler.

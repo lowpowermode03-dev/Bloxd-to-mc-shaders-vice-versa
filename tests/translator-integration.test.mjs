@@ -5,6 +5,7 @@ import { validateBloxdWGSL } from '../core/conversion/bloxd-to-minecraft.mjs';
 import { createRequire } from 'node:module';
 import { chooseBestCandidate, measureFunctionRetention, assemblePerFileSelections } from '../core/conversion/translator-ensemble.mjs';
 import initNaga, { glsl_compile } from '../vendor/naga-js/glsl_wgsl_compiler.js';
+import { upgradeToLatestGlsl, buildInterfaceLocationMaps, LATEST_GLSL_VERSION } from '../core/conversion/glsl-upgrade.mjs';
 import vm from 'node:vm';
 import fs from 'node:fs';
 
@@ -32,7 +33,7 @@ const context = {
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../app.js'), 'utf8'), context);
 const { normalizeGlslForTranslator, classifyMinecraftPass, convertWithTranslator, addTranslatorCandidatesToZip } = context.window.ShaderBridge;
-context.window.ShaderBridgeTranslator = { compile, compileWithNaga: compileNagaForTests, chooseBestCandidate, measureFunctionRetention, assemblePerFileSelections };
+context.window.ShaderBridgeTranslator = { compile, compileWithNaga: compileNagaForTests, chooseBestCandidate, measureFunctionRetention, assemblePerFileSelections, upgradeToLatestGlsl, buildInterfaceLocationMaps, latestGlslVersion: LATEST_GLSL_VERSION };
 
 test('classifies Iris material passes without claiming framebuffer passes map to hooks', () => {
   assert.equal(classifyMinecraftPass('shaders/gbuffers_terrain.fsh').target, 'terrain');
@@ -62,6 +63,19 @@ test('converts standard fragment input and retains both compiler candidates', as
   assert.match(result.results[0].code, /@fragment/);
   assert.equal(result.results[0].hook, null);
   assert.equal(result.results[0].candidates.filter(candidate => candidate.code).length, 2);
+  assert.match(result.results[0].glslUpgrade.code, /^#version 460 core/m);
+  assert.match(result.results[0].selected.upgradedGlsl, /^#version 460 core/m);
+});
+
+test('upgrades GLSL ES 1.00 to GLSL 4.60 before invoking both WGSL candidates', async () => {
+  const result = await convertWithTranslator('#version 100 es\nprecision mediump float;\nvoid main(){ gl_FragColor = vec4(1.0); }');
+  const stage = result.results[0];
+  assert.equal(stage.glslUpgrade.inputVersion, 100);
+  assert.equal(stage.glslUpgrade.targetVersion, 460);
+  assert.match(stage.glslUpgrade.code, /^#version 460 core/m);
+  assert.equal(stage.candidates.filter(candidate => candidate.code).length, 2);
+  assert.ok(stage.candidates.every(candidate => candidate.upgradedGlsl?.includes('#version 460 core')));
+  assert.match(stage.code, /@fragment/);
 });
 
 test('generated Bloxd hook pack passes structural and documented signature checks', () => {
